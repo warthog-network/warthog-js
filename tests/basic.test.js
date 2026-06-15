@@ -120,7 +120,7 @@ describe('warthog-js core parity basics', () => {
     assert.equal(t4.type, 'assetCreation');
     assert.equal(t4.signature65.length, 130);
     assert.equal(t4.name, 'TST');
-    assert.equal(t4.precision, 8);
+    assert.equal(t4.decimals, 8);
 
     const t5 = ctx.withdrawLiquidity(acc, asset, Liquidity.fromE8(50n));
     assert.equal(t5.type, 'liquidityWithdrawal');
