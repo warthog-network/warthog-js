@@ -16,9 +16,19 @@ export class HDWallet {
     /**
      * Create an HDWallet from a BIP-39 mnemonic phrase.
      * @param {string} mnemonic
+     * @param {{ hardened?: boolean }} [options]
      * @returns {HDWallet}
      */
-    static fromMnemonic(mnemonic) {
+    static fromMnemonic(mnemonic, { hardened = false } = {}) {
+        if (hardened) {
+            const rootNode = ethers.HDNodeWallet.fromPhrase(
+                mnemonic,
+                "",
+                "m/44'/2070'/0'",
+            );
+            return new HDWallet(rootNode.derivePath('0/0'));
+        }
+
         const rootNode = ethers.HDNodeWallet.fromPhrase(
             mnemonic,
             "",

@@ -1,4 +1,5 @@
 import { ethers } from "ethers";
+import { addressHexFromPublicKey } from "../util/addressDerivation.js";
 
 /**
  * Warthog address with SHA-256 checksum validation.
@@ -63,5 +64,18 @@ export class Address {
 
     static validate(address) {
         return Address.fromHex(address) !== null;
+    }
+
+    /**
+     * Derive a Warthog address from a secp256k1 public key (compressed or uncompressed hex).
+     * @param {string} publicKeyHex
+     * @returns {Address | null}
+     */
+    static fromPublicKeyHex(publicKeyHex) {
+        const hex = addressHexFromPublicKey(publicKeyHex);
+        if (!hex) {
+            return null;
+        }
+        return Address.fromHex(hex);
     }
 }

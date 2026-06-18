@@ -36,15 +36,22 @@ import {
   Wart,
   RoundedFee,
   NonceId,
-  WarthogApi
+  WarthogApi,
+  encodeLimitPrice,
+  serializeForApi,
 } from 'warthog-js';
 
 const account = Account.fromPrivateKeyHex('...');
-const recipient = Address.fromHex('...')!; // or check null
-const api = new WarthogApi('https://node...');
-const ctx = await api.createTransactionContext(RoundedFee.min(), NonceId.random());
+const recipient = Address.fromHex('...'); // null if invalid
+const api = new WarthogApi('https://node...', { proxyUrl: '/api/proxy' }); // proxyUrl for browser CORS
+const feeRes = await api.getMinFee();
+const fee = RoundedFee.fromE8(BigInt(feeRes.data.minFee.E8), true);
+const ctx = await api.createTransactionContext(fee, NonceId.fromNumber(0));
 const tx = ctx.transferWart(account, recipient, Wart.parse('0.1'));
-await api.submitTransaction(tx);
+await api.submitTransaction(tx); // bigints auto-serialized for JSON
+
+// Limit price encoding (6-char hex for DEX orders)
+const limitHex = encodeLimitPrice('1.25', 8, { ceil: false });
 ```
 
 This library is designed so that projects like wartbunker (the reference JS wallet) can replace all their inline binary construction, address derivation, and signing logic with clean, tested calls.

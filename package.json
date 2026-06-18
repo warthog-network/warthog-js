@@ -22,13 +22,10 @@
         "example": "node examples/transactions.js"
     },
     "devDependencies": {
-        "@types/elliptic": "^6.4.18",
-        "ethers": "^6.16.0"
-    },
-    "peerDependencies": {
-        "ethers": "^6.0.0"
+        "@types/elliptic": "^6.4.18"
     },
     "dependencies": {
-        "elliptic": "^6.6.1"
+        "elliptic": "^6.6.1",
+        "ethers": "^6.16.0"
     }
 }

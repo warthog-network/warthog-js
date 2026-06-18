@@ -37,4 +37,18 @@ export class NonceId {
     static random() {
         return new NonceId(Math.floor(Math.random() * MAX_U32));
     }
+
+    /**
+     * Return the next nonce after the given value (current + 1).
+     * @param {number} current
+     * @returns {number}
+     */
+    static next(current) {
+        const nonce = NonceId.fromNumber(Number(current));
+        if (!nonce) {
+            return 0;
+        }
+        const next = NonceId.fromNumber(nonce.value + 1);
+        return next ? next.value : 0;
+    }
 }

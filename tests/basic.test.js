@@ -8,6 +8,12 @@ import { Wart, Funds, TokenPrecision, RoundedFee, Liquidity } from '../src/types
 import { Price } from '../src/types/Price.js';
 import { TransactionContext } from '../src/types/TransactionContext.js';
 import { HDWallet } from '../src/types/HDWallet.js';
+import { WarthogApi, normalizeChainPin } from '../src/types/Api.js';
+import { serializeForApi } from '../src/util/serialize.js';
+import { encodeLimitPrice } from '../src/util/price.js';
+import { isValidAssetHash } from '../src/util/validate.js';
+import { signMessage, verifyMessageToAddress, verifyMessageForAddress } from '../src/util/message.js';
+import { generateMnemonic } from '../src/util/mnemonic.js';
 import { ethers } from 'ethers'; // for cross-parity address derivation test against historical bunker manual code
 
 describe('warthog-js core parity basics', () => {
@@ -42,6 +48,8 @@ describe('warthog-js core parity basics', () => {
     assert.equal(n.value, 42);
     const r = NonceId.random();
     assert.equal(typeof r.value, 'number');
+    assert.equal(NonceId.next(41), 42);
+    assert.equal(NonceId.next(-1), 0);
   });
 
   test('Wart / Funds parsing and E8', () => {
@@ -72,6 +80,60 @@ describe('warthog-js core parity basics', () => {
     const a0 = w.deriveAccountAtIndex(0);
     assert.ok(a0.address.hex.length === 48);
     assert.ok(Address.validate(a0.address.hex));
+  });
+
+  test('serializeForApi converts bigints to numbers', () => {
+    const out = serializeForApi({ type: 'wartTransfer', feeE8: 100n, wartE8: 250000000n, nonceId: 3 });
+    assert.equal(out.feeE8, 100);
+    assert.equal(out.wartE8, 250000000);
+    assert.equal(out.nonceId, 3);
+  });
+
+  test('encodeLimitPrice returns 6-char hex', () => {
+    const hex = encodeLimitPrice('1.0', 8, { ceil: false });
+    assert.equal(hex.length, 6);
+    assert.ok(Price.fromHex(hex));
+  });
+
+  test('isValidAssetHash', () => {
+    const good = 'f45b113119c7f7c000234f1090d5d181ab60b8b24526f1edd2f563aa1ca329f2';
+    assert.equal(isValidAssetHash(good), true);
+    assert.equal(isValidAssetHash('0x' + good), true);
+    assert.equal(isValidAssetHash('abc'), false);
+  });
+
+  test('WarthogApi builds proxy URLs when proxyUrl is set', () => {
+    const api = new WarthogApi('https://warthognode.duckdns.org', { proxyUrl: '/api/proxy' });
+    assert.equal(api.baseUrl, 'https://warthognode.duckdns.org');
+    assert.equal(api.proxyUrl, '/api/proxy');
+    assert.equal(typeof api.searchAssets, 'function');
+    assert.equal(typeof api.getDexMarket, 'function');
+    assert.equal(typeof api.getOpenOrders, 'function');
+    assert.equal(typeof api.getAccountBalance, 'function');
+    assert.equal(typeof api.getAccountWartBalance, 'function');
+    assert.equal(typeof api.fakeMine, 'function');
+    assert.equal(typeof api.getAccountHistory, 'function');
+    assert.equal(typeof api.getBlock, 'function');
+  });
+
+  test('normalizeChainPin handles flat and nested chainHead payloads', () => {
+    const flat = normalizeChainPin({
+      pinHash: 'a'.repeat(64),
+      pinHeight: 123,
+    });
+    assert.equal(flat.pinHash, 'a'.repeat(64));
+    assert.equal(flat.pinHeight, 123);
+
+    const nested = normalizeChainPin({
+      chainHead: {
+        pinHash: 'b'.repeat(64),
+        pinHeight: 456,
+      },
+    });
+    assert.equal(nested.pinHash, 'b'.repeat(64));
+    assert.equal(nested.pinHeight, 456);
+
+    assert.throws(() => normalizeChainPin({ chainHead: { height: 1 } }), /missing pinHash/);
   });
 
   test('TransactionContext produces wartTransfer matching bunker shape', () => {
@@ -139,6 +201,40 @@ describe('warthog-js core parity basics', () => {
     assert.equal(t7.isBuy, false);
     assert.equal(t7.signature65.length, 130);
     assert.equal(t7.limit, 'a0b1c2');
+  });
+
+  test('EIP-191 signMessage / verifyMessage roundtrip matches ethers Wallet', () => {
+    const priv = '966a71a98bb5d13e9116c0dffa3f1a7877e45c6f563897b96cfd5c59bf0803e0';
+    const acc = Account.fromPrivateKeyHex(priv);
+    const message = 'Unlock server-gated secret for asset test as address at 12345';
+
+    const libSig = signMessage(acc, message);
+    const ethersSig = new ethers.Wallet('0x' + priv).signMessageSync(message);
+    assert.equal(libSig, ethersSig);
+
+    const recovered = verifyMessageToAddress(message, libSig);
+    assert.equal(recovered?.hex, acc.address.hex);
+    assert.equal(verifyMessageForAddress(message, libSig, acc.address.hex), true);
+    assert.equal(acc.signMessage(message), libSig);
+  });
+
+  test('generateMnemonic produces 12 or 24 words', () => {
+    const m12 = generateMnemonic(12);
+    const m24 = generateMnemonic(24);
+    assert.equal(m12.split(' ').length, 12);
+    assert.equal(m24.split(' ').length, 24);
+  });
+
+  test('Address.fromPublicKeyHex matches Account address (compressed + uncompressed recovery)', () => {
+    const priv = '966a71a98bb5d13e9116c0dffa3f1a7877e45c6f563897b96cfd5c59bf0803e0';
+    const acc = Account.fromPrivateKeyHex(priv);
+    const fromCompressed = Address.fromPublicKeyHex(acc.publicKeyHex);
+    assert.equal(fromCompressed?.hex, acc.address.hex);
+
+    const wallet = new ethers.Wallet('0x' + priv);
+    const uncompressed = wallet.signingKey.publicKey;
+    const fromUncompressed = Address.fromPublicKeyHex(uncompressed);
+    assert.equal(fromUncompressed?.hex, acc.address.hex);
   });
 
   test('Address derivation parity: lib matches historical bunker manual ethers ripemd160(sha256(pub)) + checksum exactly', () => {

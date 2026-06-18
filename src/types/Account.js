@@ -1,6 +1,7 @@
 import pkg from "elliptic";
-import { ethers } from "ethers";
 import { Address } from "./Address.js";
+import { addressHexFromPublicKey } from "../util/addressDerivation.js";
+import { signMessage as signEip191Message } from "../util/message.js";
 
 const { ec: EC } = pkg;
 const ecInstance = new EC("secp256k1");
@@ -60,18 +61,18 @@ export class Account {
         }
 
         const publicKeyHex = keyPair.getPublic().encodeCompressed("hex");
-
-        const publicKeyBuffer = Buffer.from(publicKeyHex, "hex");
-        const sha256Hex = ethers.sha256(publicKeyBuffer);
-        const sha256Hash = Buffer.from(sha256Hex.slice(2), "hex");
-        const ripemd160Hex = ethers.ripemd160(sha256Hash);
-        const ripemd160Hash = Buffer.from(ripemd160Hex.slice(2), "hex");
-        const checksumHex = ethers.sha256(ripemd160Hash);
-        const checksum = Buffer.from(checksumHex.slice(2), "hex").slice(0, 4);
-        const addressBuffer = Buffer.concat([ripemd160Hash, checksum]);
-        const addressHex = addressBuffer.toString("hex");
+        const addressHex = addressHexFromPublicKey(publicKeyHex);
 
         return new Account(privateKeyHex, publicKeyHex, Address.fromHex(addressHex));
+    }
+
+    /**
+     * Sign an EIP-191 personal_sign message (ethers-compatible signature).
+     * @param {string | Uint8Array} message
+     * @returns {string}
+     */
+    signMessage(message) {
+        return signEip191Message(this, message);
     }
 
     /**
